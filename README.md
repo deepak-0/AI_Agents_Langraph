@@ -1,2 +1,2 @@
 # AI_Agents_Langraph
-Project Repo holding POC og Agent orchestration with Langraph
+Project Repository holding Agent orchestration with LangGraph
