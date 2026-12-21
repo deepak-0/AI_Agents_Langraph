@@ -4,6 +4,7 @@ from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, StateGraph
+from langgraph.checkpoint.memory import MemorySaver
 
 from .config import DEFAULT_MODEL
 from .cribl import get_cribl_answer
@@ -15,10 +16,16 @@ from .state import State
 def build_graph(model_name: str = DEFAULT_MODEL):
     llm = get_llm(model_name)
 
+    def history_context(state: State) -> str:
+        history = state.get("chat_history", [])
+        if not history:
+            return ""
+        return "Previous conversation:\n" + "\n".join(history[-12:])
+
     def llm_classify(state: State) -> dict[str, str]:
         print(f"Classifying User Input: {state['user_input']}")
         messages = [
-            SystemMessage(content=CLASSIFY_PROMPT),
+            SystemMessage(content=f"{CLASSIFY_PROMPT}\n\n{history_context(state)}"),
             HumanMessage(content=state["user_input"]),
         ]
         resp = llm.invoke(messages)
@@ -30,25 +37,47 @@ def build_graph(model_name: str = DEFAULT_MODEL):
     def chat_node(state: State) -> dict[str, str]:
         print(f"Processing chat input: {state['user_input']}")
         messages = [
-            SystemMessage(content=CHAT_PROMPT),
+            SystemMessage(content=f"{CHAT_PROMPT}\n\n{history_context(state)}"),
             HumanMessage(content=state["user_input"]),
         ]
         resp = llm.invoke(messages)
-        return {"output": resp.content}
+        return {
+            "output": resp.content,
+            "chat_history": [
+                f"User: {state['user_input']}",
+                f"Assistant: {resp.content}",
+            ],
+        }
 
     def kql_node(state: State) -> dict[str, str]:
         print(f"Processing KQL input: {state['user_input']}")
         messages = [
-            SystemMessage(content=KQL_PROMPT),
+            SystemMessage(content=f"{KQL_PROMPT}\n\n{history_context(state)}"),
             HumanMessage(content=state["user_input"]),
         ]
         resp = llm.invoke(messages)
-        return {"output": resp.content}
+        return {
+            "output": resp.content,
+            "chat_history": [
+                f"User: {state['user_input']}",
+                f"Assistant: {resp.content}",
+            ],
+        }
 
     async def cribl_node(state: State) -> dict[str, str]:
         print(f"Processing Cribl input: {state['user_input']}")
-        output = await get_cribl_answer(llm, state["user_input"])
-        return {"output": output}
+        question = state["user_input"]
+        context = history_context(state)
+        if context:
+            question = f"{context}\n\nCurrent request: {question}"
+        output = await get_cribl_answer(llm, question)
+        return {
+            "output": output,
+            "chat_history": [
+                f"User: {state['user_input']}",
+                f"Assistant: {output}",
+            ],
+        }
 
     def summary_node(state: State) -> dict[str, str]:
         print(f"Generating summary for output: {state['output']}")
@@ -77,4 +106,4 @@ def build_graph(model_name: str = DEFAULT_MODEL):
     builder.add_edge("cribl", "summary")
     builder.add_edge("summary", END)
 
-    return builder.compile()
+    return builder.compile(checkpointer=MemorySaver())

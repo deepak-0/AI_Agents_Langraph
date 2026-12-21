@@ -17,7 +17,7 @@ async def chat(request: ChatRequest, http_request: Request):
     result = await graph.ainvoke({"user_input": request.user_input})
     return {
         "route": result.get("route", "chat"),
-        "output": result.get("summary", result.get("output", "")),
+        "output": result.get("output", ""),
     }
 
 
@@ -27,7 +27,7 @@ def home():
     <!DOCTYPE html>
     <html>
     <head>
-        <title>LangGraph Agentic Assistant</title>
+        <title>Agentic Assistant</title>
         <style>
             body {
                 font-family: Arial, sans-serif;
@@ -112,7 +112,7 @@ def home():
         </style>
     </head>
     <body>
-    <h1>LangGraph Agentic Assistant</h1>
+    <h1>Agentic Assistant powered by LangGraph harness</h1>
     <h3> Powered by Qwen-2.5 , OpenAI Models orchestrated through LangGraph</h3>
     <h4> Authored by Deepak</h4>
     <div id="chat"></div>
